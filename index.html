@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>時間計算機</title>
+<meta name="claude:search" content="時間の足し算・引き算と、2つの時刻の差（休憩込み）を計算できる時間計算機。勤務時間や作業時間の合計に使えます。結果は時:分:秒、分、小数の時間で表示されます。タイムカード計算や duration calculator に近いツールです。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E7C86">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#EDF1F3; --surface:#FFFFFF; --ink:#14202B; --muted:#5B6B78; --line:#CFD8DE;
+  --accent:#0E7C86; --accent-ink:#FFFFFF; --minus:#B5483A; --result-bg:#14202B; --result-ink:#F2F7F8;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F171D; --surface:#17222A; --ink:#E6EEF1; --muted:#8FA1AD; --line:#2A3A45;
+    --accent:#4FC3CE; --accent-ink:#0F171D; --minus:#E58A7B; --result-bg:#060B0F; --result-ink:#E6EEF1;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F171D; --surface:#17222A; --ink:#E6EEF1; --muted:#8FA1AD; --line:#2A3A45;
+  --accent:#4FC3CE; --accent-ink:#0F171D; --minus:#E58A7B; --result-bg:#060B0F; --result-ink:#E6EEF1;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;line-height:1.6}
+main{max-width:520px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.25rem;margin:0 0 16px;font-weight:700}
+.tabs{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:10px;margin-bottom:16px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:500;padding:10px 8px;border-radius:7px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel[hidden]{display:none}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.sign{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font:inherit;font-size:1.3rem;font-weight:700;color:var(--accent);cursor:pointer;flex:none}
+.sign.minus{color:var(--minus)}
+.unit{display:flex;align-items:baseline;gap:4px;flex:1}
+.unit input,.field input{width:100%;min-width:0;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.1rem;font-variant-numeric:tabular-nums;padding:0 8px;text-align:right}
+.unit span{color:var(--muted);font-size:.85rem;flex:none}
+.del{border:0;background:transparent;color:var(--muted);font-size:1.3rem;width:36px;height:44px;cursor:pointer;flex:none}
+.tin{flex:1;min-width:0;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.4rem;font-variant-numeric:tabular-nums;padding:0 12px;text-align:right}
+.field input.tin{text-align:right}
+.ops{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.ops .btn{font-size:1.3rem;padding:8px 0}
+.actions{display:flex;gap:8px;margin-top:4px}
+.btn{font:inherit;font-weight:500;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:10px 14px;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label{font-size:.9rem;color:var(--muted)}
+.field input{text-align:left}
+.result{margin-top:16px;background:var(--result-bg);color:var(--result-ink);border-radius:12px;padding:20px 16px}
+.result .big{font-size:clamp(2.2rem,11vw,3.2rem);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;letter-spacing:.01em}
+.result .big.neg{color:var(--minus)}
+.result .sub{margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:.9rem;font-variant-numeric:tabular-nums;opacity:.9}
+.result .sub b{display:block;font-size:1.05rem}
+.note{margin:8px 0 0;font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>時間計算機</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t1" aria-selected="true" aria-controls="p1">足し算・引き算</button>
+    <button role="tab" id="t2" aria-selected="false" aria-controls="p2">時刻の差</button>
+  </div>
+
+  <section class="panel" id="p1" role="tabpanel" aria-labelledby="t1">
+    <div id="rows"></div>
+    <div class="ops" aria-label="演算を追加">
+      <button class="btn" data-op="+" aria-label="足す">＋</button>
+      <button class="btn" data-op="-" aria-label="引く">－</button>
+      <button class="btn" data-op="*" aria-label="掛ける">×</button>
+      <button class="btn" data-op="/" aria-label="割る">÷</button>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="add">行を追加</button>
+      <button class="btn" id="clear">クリア</button>
+    </div>
+    <p class="note">テンキーで数字を打つと右から入ります（例：150000 → 15:00:00、90 → 0:01:30）。テンキーの ＋ － × ÷ を押すと次の行に進みます（左のボタンでも切り替え可）。× と ÷ の行には時間ではなく数を入れます（例：1:30:00 × 3）。計算は上の行から順に行います。</p>
+  </section>
+
+  <section class="panel" id="p2" role="tabpanel" aria-labelledby="t2" hidden>
+    <div class="field"><label for="st">開始時刻</label><input id="st"></div>
+    <div class="field"><label for="en">終了時刻</label><input id="en"></div>
+    <div class="field"><label for="br">休憩（分）</label><input type="number" id="br" min="0" inputmode="numeric" value="60"></div>
+    <p class="note">時刻もテンキーで入力できます（例：183000 → 18:30:00）。終了が開始より前の場合は、翌日の時刻として計算します。</p>
+  </section>
+
+  <div class="result" aria-live="polite">
+    <div class="big" id="big">0:00:00</div>
+    <div class="sub">
+      <div><b id="rh">0.00</b>時間</div>
+      <div><b id="rm">0</b>分</div>
+      <div><b id="rs">0</b>秒</div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+  var rows = [{op:'+',d:''},{op:'+',d:''}];
+  var mode = 1, cur = -1;
+  var $ = function(id){return document.getElementById(id)};
+
+  function num(v){var n = parseFloat(v);return isNaN(n)?0:n}
+  function pad(n){return n<10?'0'+n:''+n}
+  function dsec(d){ d = d||''; return (+d.slice(0,-4)||0)*3600 + (+d.slice(-4,-2)||0)*60 + (+d.slice(-2)||0); }
+  function fmt(d){ if(!d) return ''; return (+d.slice(0,-4)||0) + ':' + pad(+d.slice(-4,-2)||0) + ':' + pad(+d.slice(-2)||0); }
+  function toDigits(t){ var h = Math.floor(t/3600), m = Math.floor((t%3600)/60), s = t%60, v = h*10000 + m*100 + s; return v ? String(v) : ''; }
+  function setupTime(inp, d, cb, label){
+    inp.type = 'text'; inp.inputMode = 'numeric'; inp.autocomplete = 'off'; inp.placeholder = '0:00:00'; inp.className = 'tin';
+    if(label) inp.setAttribute('aria-label', label);
+    var set = function(x){ inp.dataset.d = x; inp.value = fmt(x); };
+    var fire = function(x){ if(cb) cb(x); else calc(); };
+    set(d || '');
+    inp.oninput = function(){ var x = inp.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,7); set(x); fire(x); };
+    inp.onblur = function(){ var x = toDigits(dsec(inp.dataset.d)); set(x); fire(x); };
+  }
+
+  function show(total){
+    var neg = total < 0, a = Math.round(Math.abs(total));
+    var h = Math.floor(a/3600), m = Math.floor((a%3600)/60), s = a%60;
+    var big = $('big');
+    big.textContent = (neg?'－':'') + h + ':' + pad(m) + ':' + pad(s);
+    big.className = 'big' + (neg?' neg':'');
+    var sg = neg?'－':'';
+    $('rh').textContent = sg + (a/3600).toFixed(2);
+    $('rm').textContent = sg + (Math.round(a/60*100)/100).toString();
+    $('rs').textContent = sg + a;
+  }
+
+  function calc(){
+    if(mode === 1){
+      var t = 0;
+      rows.forEach(function(r){
+        var v = (r.op === '*' || r.op === '/') ? parseFloat(r.d) : dsec(r.d);
+        if(r.op === '+') t += v;
+        else if(r.op === '-') t -= v;
+        else if(!isNaN(v)){ if(r.op === '*') t *= v; else if(v !== 0) t /= v; }
+      });
+      show(t);
+    } else {
+      var st = $('st').dataset.d || '', en = $('en').dataset.d || '';
+      
+      
+      var s1 = dsec(st) % 86400, s2 = dsec(en) % 86400;
+      var d = s2 - s1; if(d < 0) d += 86400;
+      show(d - Math.max(0, num($('br').value))*60);
+    }
+  }
+
+  var OPS = ['+','-','*','/'], OPL = {'+':'＋','-':'－','*':'×','/':'÷'}, OPN = {'+':'足す','-':'引く','*':'掛ける','/':'割る'};
+  function isNum(op){ return op === '*' || op === '/'; }
+  function focusRow(i){ var ins = $('rows').querySelectorAll('input'); if(ins[i]) ins[i].focus(); }
+  function setOp(r, op){ var was = isNum(r.op); r.op = op; if(was !== isNum(op)) r.d = ''; }
+  function pressOp(op){
+    var i = (cur >= 0 && cur < rows.length) ? cur : rows.length-1, r = rows[i];
+    if(!r.d){ setOp(r, op); renderRows(); calc(); focusRow(i); }
+    else { rows.splice(i+1, 0, {op:op, d:''}); renderRows(); calc(); focusRow(i+1); }
+  }
+  function opKey(e, i){
+    if(e.ctrlKey || e.metaKey || e.altKey || OPS.indexOf(e.key) < 0) return;
+    e.preventDefault();
+    var r = rows[i];
+    if(!r.d){ setOp(r, e.key); renderRows(); calc(); focusRow(i); }
+    else { rows.splice(i+1, 0, {op:e.key, d:''}); renderRows(); calc(); focusRow(i+1); }
+  }
+  function renderRows(){
+    var box = $('rows'); box.innerHTML = '';
+    rows.forEach(function(r, i){
+      var row = document.createElement('div'); row.className = 'row';
+      var sb = document.createElement('button');
+      sb.className = 'sign' + (r.op === '-' ? ' minus' : ''); sb.textContent = OPL[r.op];
+      sb.setAttribute('aria-label', (i+1) + '行目：' + OPN[r.op]);
+      sb.onclick = function(){ setOp(r, OPS[(OPS.indexOf(r.op)+1)%4]); renderRows(); calc(); focusRow(i); };
+      row.appendChild(sb);
+      var inp = document.createElement('input');
+      if(isNum(r.op)){
+        inp.className = 'tin'; inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.placeholder = '1'; inp.value = r.d;
+        inp.setAttribute('aria-label', (i+1) + '行目の数');
+        inp.oninput = function(){ var x = inp.value.replace(/[^0-9.]/g,''); if(x !== inp.value) inp.value = x; r.d = x; calc(); };
+      } else {
+        setupTime(inp, r.d, function(d){ r.d = d; calc(); }, (i+1) + '行目の時間');
+      }
+      inp.onkeydown = function(e){ opKey(e, i); };
+      inp.onfocus = function(){ cur = i; };
+      row.appendChild(inp);
+      var del = document.createElement('button'); del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', (i+1) + '行目を削除');
+      del.onclick = function(){ rows.splice(i,1); if(!rows.length) rows.push({op:'+',d:''}); renderRows(); calc(); };
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  function setMode(n){
+    mode = n;
+    $('p1').hidden = n !== 1; $('p2').hidden = n !== 2;
+    $('t1').setAttribute('aria-selected', n === 1); $('t2').setAttribute('aria-selected', n === 2);
+    calc();
+  }
+
+  document.querySelectorAll('.ops .btn').forEach(function(b){ b.onmousedown = function(e){ e.preventDefault(); }; b.onclick = function(){ pressOp(b.dataset.op); }; });
+  $('t1').onclick = function(){ setMode(1); };
+  $('t2').onclick = function(){ setMode(2); };
+  $('add').onclick = function(){ rows.push({op:'+',d:''}); renderRows(); focusRow(rows.length-1); };
+  $('clear').onclick = function(){ rows = [{op:'+',d:''},{op:'+',d:''}]; renderRows(); calc(); };
+  $('br').oninput = calc;
+  setupTime($('st'), '90000'); setupTime($('en'), '180000');
+
+  renderRows(); calc();
+})();
+</script>
+<script>
+if("serviceWorker" in navigator){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
+</script>
+</body>
+</html>
